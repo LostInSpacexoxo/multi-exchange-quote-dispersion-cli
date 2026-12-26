@@ -8,7 +8,7 @@ import {
 	hyperliquidNotice,
 	checkNotional,
 } from "./plan.js";
-import { scan, type ScanOptions } from "./scan.js";
+import { collect, fetchBook, type ScanOptions } from "./scan.js";
 
 interface Controls {
 	live?: boolean;
@@ -42,12 +42,17 @@ function requireAuth(options: Controls) {
 	return { exchange, auth };
 }
 
-export async function execute(options: Controls & PlanOptions & ScanOptions) {
+export async function execute(
+	options: Controls & PlanOptions & ScanOptions,
+	loopback?: string,
+) {
 	const { auth } = requireAuth(options);
 	checkNotional(options.notionalUsd);
 	if ((options.maxAgeMs ?? 5000) > 5000)
 		throw new Error("Live freshness limit is 5000 ms");
-	const snapshot = await scan(options);
+	const snapshot = await collect(options, (exchange, symbol) =>
+		fetchBook(exchange, symbol, loopback),
+	);
 	const plan = convergencePlan(snapshot, options, auth.account);
 	const journal = new Journal();
 	try {
@@ -59,7 +64,7 @@ export async function execute(options: Controls & PlanOptions & ScanOptions) {
 				)
 			)
 				throw new Error("Stale snapshot");
-			const result = await submit(plan.order, auth);
+			const result = await submit(plan.order, auth, loopback);
 			journal.record(row, auth, result);
 			return {
 				dryRun: false,
@@ -81,13 +86,16 @@ export async function execute(options: Controls & PlanOptions & ScanOptions) {
 	}
 }
 
-export async function cancelOwned(options: Controls & { receipt: string }) {
+export async function cancelOwned(
+	options: Controls & { receipt: string },
+	loopback?: string,
+) {
 	const { auth, exchange } = requireAuth(options);
 	const journal = new Journal();
 	try {
 		const owned = journal.owned(options.receipt, exchange, auth);
-		const accepted = await cancel(owned, auth).catch(() => false);
-		const closed = await confirmedClosed(owned, auth, accepted).catch(
+		const accepted = await cancel(owned, auth, loopback).catch(() => false);
+		const closed = await confirmedClosed(owned, auth, accepted, loopback).catch(
 			() => false,
 		);
 		if (!closed)
