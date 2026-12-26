@@ -18,3 +18,4 @@ export {
 	type PlanOptions,
 	type OrderTemplate,
 } from "./plan.js";
+export { watch, type WatchOptions } from "./watch.js";

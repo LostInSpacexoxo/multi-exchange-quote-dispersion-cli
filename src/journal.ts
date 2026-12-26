@@ -136,11 +136,7 @@ export class Journal {
 			.get(id, exchange) as
 			| (Reservation & { orderId: string; proof: string })
 			| undefined;
-		if (
-			!row ||
-			!row.orderId ||
-			row.proof !== proof(auth, row, row.orderId, "open")
-		)
+		if (!row?.orderId || row.proof !== proof(auth, row, row.orderId, "open"))
 			throw new Error("No matching owned open order");
 		return {
 			exchange,

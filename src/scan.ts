@@ -26,14 +26,14 @@ function marketName(exchange: Exchange, symbol: string) {
 	const [base, quote] = symbol.split("/");
 	switch (exchange) {
 		case "gateio":
-			return base + "_" + quote;
+			return `${base}_${quote}`;
 		case "kucoin":
 		case "okx":
-			return base + "-" + quote;
+			return `${base}-${quote}`;
 		case "coinbase":
-			return base + "-USD";
+			return `${base}-USD`;
 		case "hyperliquid":
-			return (["BTC", "ETH", "SOL"].includes(base) ? "U" : "") + base + "/USDC";
+			return `${(["BTC", "ETH", "SOL"].includes(base) ? "U" : "") + base}/USDC`;
 		case "htx":
 			return (base + quote).toLowerCase();
 		case "kraken":

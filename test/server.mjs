@@ -36,5 +36,5 @@ export async function loopback(t, respond) {
 		server.close();
 		server.closeAllConnections();
 	});
-	return { baseUrl: "http://127.0.0.1:" + server.address().port, requests };
+	return { baseUrl: `http://127.0.0.1:${server.address().port}`, requests };
 }

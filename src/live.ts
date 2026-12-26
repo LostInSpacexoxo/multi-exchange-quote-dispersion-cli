@@ -25,9 +25,9 @@ function requireAuth(options: Controls) {
 		);
 	const exchange = parseExchange(options.exchange);
 	const read = (suffix: string) => {
-		const name = exchange.toUpperCase() + "_" + suffix;
+		const name = `${exchange.toUpperCase()}_${suffix}`;
 		const value = process.env[name];
-		if (!value?.trim()) throw new Error("Missing " + name);
+		if (!value?.trim()) throw new Error(`Missing ${name}`);
 		return value;
 	};
 	const auth: Credentials =

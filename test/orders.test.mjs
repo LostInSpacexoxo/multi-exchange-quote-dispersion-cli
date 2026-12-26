@@ -45,7 +45,7 @@ function credentials(exchange) {
 			namedCurve: "prime256v1",
 		}).privateKey.export({ format: "pem", type: "sec1" });
 	if (exchange === "hyperliquid")
-		auth.secret = "0x" + randomBytes(32).toString("hex");
+		auth.secret = `0x${randomBytes(32).toString("hex")}`;
 	return auth;
 }
 const orderId = "125";
@@ -145,7 +145,7 @@ function verify(exchange, requests) {
 }
 
 for (const exchange of exchanges)
-	test(exchange + " signed order attribution and cancellation", async (t) => {
+	test(`${exchange} signed order attribution and cancellation`, async (t) => {
 		let cancelling = false;
 		const auth = credentials(exchange);
 		const { baseUrl, requests } = await loopback(t, (req) =>
