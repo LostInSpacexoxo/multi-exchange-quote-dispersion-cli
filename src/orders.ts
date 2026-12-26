@@ -140,3 +140,73 @@ export async function cancel(
 		}
 	}
 }
+
+// For asynchronous cancel APIs, the initial response only accepts the request.
+// Require an independent terminal status before releasing the journal slot.
+export async function confirmedClosed(
+	owned: Owned,
+	auth: Credentials,
+	accepted: boolean,
+	baseUrl?: string,
+): Promise<boolean> {
+	const { orderId, market: symbol, exchange } = owned;
+	const sdk = clients(auth, baseUrl);
+	switch (exchange) {
+		case "kucoin": {
+			const r = await sdk
+				.kucoin()
+				.getHFOrderDetailsByOrderId({ orderId, symbol });
+			return (
+				r.code === "200000" && r.data.id === orderId && r.data.active === false
+			);
+		}
+		case "coinbase": {
+			const { order } = await sdk.coinbase().getOrder({ order_id: orderId });
+			return (
+				order.order_id === orderId &&
+				["CANCELLED", "FILLED", "EXPIRED"].includes(order.status)
+			);
+		}
+		case "htx": {
+			const r = await sdk.htx().getOrder({ orderId });
+			return (
+				r.status === "ok" &&
+				String(r.data.id) === orderId &&
+				["canceled", "partial-canceled", "filled"].includes(r.data.state)
+			);
+		}
+		case "bybit": {
+			const r = await sdk
+				.bybit()
+				.getHistoricOrders({ category: "spot", symbol, orderId });
+			return (
+				r.retCode === 0 &&
+				r.result.list.some(
+					(o) =>
+						o.orderId === orderId &&
+						["Cancelled", "Filled", "PartiallyFilledCanceled"].includes(
+							o.orderStatus,
+						),
+				)
+			);
+		}
+		case "okx": {
+			const [r] = await sdk
+				.okx()
+				.getOrderDetails({ instId: symbol, ordId: orderId });
+			return r.ordId === orderId && ["canceled", "filled"].includes(r.state);
+		}
+		case "bitget": {
+			const r = await sdk.bitget().getSpotOrder({ orderId });
+			return (
+				r.code === "00000" &&
+				r.data.some(
+					(o) =>
+						o.orderId === orderId && ["cancelled", "filled"].includes(o.status),
+				)
+			);
+		}
+		default:
+			return accepted;
+	}
+}
