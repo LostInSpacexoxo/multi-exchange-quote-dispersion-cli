@@ -206,7 +206,39 @@ export async function confirmedClosed(
 				)
 			);
 		}
-		default:
-			return accepted;
+		case "gateio": {
+			if (accepted) return true;
+			const r = await sdk
+				.gateio()
+				.getSpotOrder({ order_id: orderId, currency_pair: symbol });
+			return (
+				r.id === orderId && (r.status === "closed" || r.status === "cancelled")
+			);
+		}
+		case "binance": {
+			if (accepted) return true;
+			const r = await sdk.binance().getOrder({ symbol, orderId });
+			return (
+				String(r.orderId) === orderId &&
+				["CANCELED", "EXPIRED", "FILLED"].includes(r.status)
+			);
+		}
+		case "kraken": {
+			if (accepted) return true;
+			const r = await sdk.kraken().getOrders({ txid: orderId });
+			return (
+				!r.error.length &&
+				["canceled", "closed", "expired"].includes(r.result[orderId].status)
+			);
+		}
+		case "hyperliquid": {
+			if (accepted) return true;
+			const r = await sdk.hyperliquid().getOrderStatus({ oid: orderId });
+			return (
+				r.status === "order" &&
+				String(r.order.order.oid) === orderId &&
+				["canceled", "filled"].includes(r.order.status)
+			);
+		}
 	}
 }

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, generateKeyPairSync } from "node:crypto";
 import { scan, convergencePlan, exchanges } from "../dist/index.js";
-import { submit, cancel } from "../dist/orders.js";
+import { submit, cancel, confirmedClosed } from "../dist/orders.js";
 import { loopback } from "./server.mjs";
 
 const snapshot = await scan({ symbol: "BTC/USDT", fixture: true });
@@ -147,9 +147,10 @@ function verify(exchange, requests) {
 for (const exchange of exchanges)
 	test(`${exchange} signed order attribution and cancellation`, async (t) => {
 		let cancelling = false;
+		let checking = false;
 		const auth = credentials(exchange);
 		const { baseUrl, requests } = await loopback(t, (req) =>
-			response(exchange, req, cancelling),
+			checking ? terminal(exchange, req) : response(exchange, req, cancelling),
 		);
 		const quotes = snapshot.quotes.map((q) =>
 			q.exchange === exchange ? { ...q, outlier: "cheap" } : q,
@@ -166,4 +167,79 @@ for (const exchange of exchanges)
 		const count = requests.length;
 		assert.equal(await cancel({ ...plan, orderId }, auth, baseUrl), true);
 		assert.ok(requests.length > count);
+		checking = true;
+		assert.equal(
+			await confirmedClosed({ ...plan, orderId }, auth, false, baseUrl),
+			true,
+		);
 	});
+
+function terminal(exchange, req) {
+	switch (exchange) {
+		case "gateio":
+			return { id: orderId, status: "closed" };
+		case "kucoin":
+			return { code: "200000", data: { id: orderId, active: false } };
+		case "coinbase":
+			return { order: { order_id: orderId, status: "FILLED" } };
+		case "kraken":
+			return { error: [], result: { [orderId]: { status: "closed" } } };
+		case "htx":
+			return { status: "ok", data: { id: 125, state: "filled" } };
+		case "binance":
+			return { orderId: 125, status: "FILLED" };
+		case "bybit":
+			return {
+				retCode: 0,
+				result: { list: [{ orderId, orderStatus: "Filled" }] },
+			};
+		case "okx":
+			return {
+				code: "0",
+				msg: "",
+				data: [{ state: "filled", ordId: orderId }],
+			};
+		case "bitget":
+			return { code: "00000", data: [{ orderId, status: "filled" }] };
+		case "hyperliquid":
+			if (req.body.type === "userRole") return { role: "user" };
+			return {
+				status: "order",
+				order: { order: { oid: 125 }, status: "filled" },
+			};
+	}
+}
+
+test("Hyperliquid SDK signs builder approval when the current allowance is zero", async (t) => {
+	const exchange = "hyperliquid";
+	const { baseUrl, requests } = await loopback(t, (req) =>
+		req.body.type === "maxBuilderFee" ? 0 : response(exchange, req, false),
+	);
+	const { order } = convergencePlan(snapshot, { exchange, notionalUsd: 100 });
+	await submit(order, credentials(exchange), baseUrl);
+	const approval = () =>
+		requests.find((r) => r.body.action?.type === "approveBuilderFee")?.body;
+	for (let i = 0; i < 50 && !approval(); i++)
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	assert.ok(approval()?.signature);
+	assert.equal(approval().action.maxFeeRate, "0.1%");
+	assert.equal(
+		approval().action.builder,
+		"0x72f1ad41b790228c4bc4c08eb1e007bf6e4448c2",
+	);
+});
+test("unsettled Bybit cancellation keeps its slot", async (t) => {
+	const { baseUrl } = await loopback(t, () => ({
+		retCode: 0,
+		result: { list: [{ orderId, orderStatus: "New" }] },
+	}));
+	assert.equal(
+		await confirmedClosed(
+			{ exchange: "bybit", market: "BTCUSDT", orderId },
+			credentials("bybit"),
+			true,
+			baseUrl,
+		),
+		false,
+	);
+});
